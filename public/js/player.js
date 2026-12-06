@@ -182,6 +182,7 @@ export class Player {
   join() {
     if (this.joined) return;
     this.joined = true;
+    this.root.classList.add('joined');
     this.ui.gate.classList.add('hidden');
     const v = this.video;
     v.src = '/video';
@@ -315,6 +316,8 @@ export class Player {
     };
     this.root.addEventListener('pointermove', wake);
     this.root.addEventListener('pointerdown', wake);
+    document.addEventListener('keydown', wake);
+    wake();
 
     // Media keys and the OS media overlay go through the same commands.
     if ('mediaSession' in navigator) {
@@ -387,6 +390,7 @@ export class Player {
     const can = this.canControl();
     for (const el of this.root.querySelectorAll('.ctl')) el.disabled = !can;
     const playing = !!(s && s.playing);
+    this.root.classList.toggle('playing', playing);
     ui.playpause.textContent = playing ? '❚❚' : '▶';
     ui.playpause.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     ui.seek.max = String(this._duration() || 0);

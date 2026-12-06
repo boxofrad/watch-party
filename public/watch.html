@@ -8,18 +8,8 @@
   <link rel="stylesheet" href="/css/style.css">
   <script type="module" src="/js/watch.js"></script>
 </head>
-<body>
-  <header class="bar">
-    <h1>Watch Party</h1>
-    <span id="conn-status" class="status hidden"></span>
-  </header>
-  <main class="layout">
-    <div id="player"></div>
-    <aside class="side">
-      <h2>Watching</h2>
-      <ul id="participants" class="people"></ul>
-      <p class="muted keys">Keys: space play/pause · ← → skip 10 s · f fullscreen · m mute · r resync</p>
-    </aside>
-  </main>
+<body class="watch">
+  <div id="player"></div>
+  <div id="conn-status" class="status floating hidden"></div>
 </body>
 </html>

@@ -158,6 +158,9 @@ test('two browsers stay in sync through the whole party flow', async (t) => {
   assert.equal(await guest.textContent('.toast'), 'Host pressed play', 'guest saw who acted');
 
   // Guest pauses: both pause.
+  // Controls fade out during playback; moving the mouse brings them back.
+  await guest.mouse.move(400, 300);
+  await guest.mouse.move(420, 320);
   await guest.click('.playpause');
   await waitFor(async () => (await videoState(guest)).paused && (await videoState(host)).paused, 'both paused');
   p = await inSync(0.1);
