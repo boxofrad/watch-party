@@ -71,6 +71,8 @@ pub struct Session {
     pub name: String,
     pub status: Status,
     pub created_at: i64,
+    /// Monotonic creation order, so sessions created in the same millisecond sort stably.
+    pub seq: u64,
     pub expires_at: i64,
 }
 
@@ -127,6 +129,7 @@ pub fn clean_name(raw: &str) -> Option<String> {
 
 pub struct SessionStore {
     inner: Mutex<HashMap<String, Session>>,
+    seq: std::sync::atomic::AtomicU64,
     clock: Arc<dyn Clock>,
     max_pending: usize,
     max_guests: usize,
@@ -138,6 +141,7 @@ impl SessionStore {
     pub fn new(cfg: &Config, clock: Arc<dyn Clock>) -> Self {
         SessionStore {
             inner: Mutex::new(HashMap::new()),
+            seq: std::sync::atomic::AtomicU64::new(0),
             clock,
             max_pending: cfg.max_pending,
             max_guests: cfg.max_guests,
@@ -191,6 +195,7 @@ impl SessionStore {
             name: "Host".into(),
             status: Status::Approved,
             created_at: now,
+            seq: self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             expires_at: now + HOST_SESSION_HOURS * 3_600_000,
         };
         map.insert(s.token.clone(), s.clone());
@@ -216,6 +221,7 @@ impl SessionStore {
             name,
             status: Status::Pending,
             created_at: now,
+            seq: self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             expires_at: now + self.pending_ms,
         };
         map.insert(s.token.clone(), s.clone());
@@ -285,7 +291,7 @@ impl SessionStore {
             .filter(|s| s.role == Role::Guest && s.status == status && s.expires_at > now)
             .cloned()
             .collect();
-        v.sort_by_key(|s| s.created_at);
+        v.sort_by_key(|s| (s.created_at, s.seq));
         v
     }
 
@@ -575,6 +581,21 @@ mod tests {
         assert_eq!(st.deny(&g.public_id), Err(LobbyError::WrongState));
         assert_eq!(st.approve(&g.public_id), Err(LobbyError::WrongState));
         assert_eq!(st.approve("nope"), Err(LobbyError::NotFound));
+    }
+
+    #[test]
+    fn lobby_order_is_stable_within_a_millisecond() {
+        let (st, _) = store(20, 6);
+        let names: Vec<String> = (0..10).map(|i| format!("g{i}")).collect();
+        for n in &names {
+            st.create_guest(n).unwrap();
+        }
+        let got: Vec<String> = st
+            .guests_with(Status::Pending)
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(got, names);
     }
 
     #[test]

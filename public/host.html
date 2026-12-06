@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Watch Party host</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/host.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>Watch Party <span class="tag">host</span></h1>
+    <span id="conn-status" class="status hidden"></span>
+  </header>
+
+  <main id="not-host" class="center hidden">
+    <div class="card">
+      <p>This page is for the host. Open your secret host link to sign in.</p>
+      <a class="btn" href="/">Go to the start page</a>
+    </div>
+  </main>
+
+  <main id="console" class="layout">
+    <div id="player"></div>
+    <aside class="side">
+      <section>
+        <h2>Waiting to join</h2>
+        <ul id="pending" class="people"></ul>
+        <p id="pending-empty" class="muted">Nobody is waiting.</p>
+      </section>
+      <section>
+        <h2>In the room <span id="guest-count" class="muted"></span></h2>
+        <ul id="participants" class="people"></ul>
+      </section>
+      <section>
+        <label class="toggle">
+          <input id="host-only" type="checkbox">
+          Only I can control playback
+        </label>
+      </section>
+      <section class="tip">
+        <h2>Inviting guests</h2>
+        <p>Send guests the plain address, never your host link:</p>
+        <p><code id="guest-link"></code></p>
+        <button id="copy-link" class="btn small" type="button">Copy guest link</button>
+        <p class="muted">Your host link is not shown here on purpose. Keep it somewhere safe; you can use it again to sign back in.</p>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>
