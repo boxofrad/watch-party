@@ -157,6 +157,8 @@ export class Player {
     this.video.removeAttribute('src');
     this.video.load();
     this.joined = false;
+    this.root.classList.add('revoked');
+    document.body.classList.add('revoked');
     this.ui.gate.classList.add('hidden');
     this.ui.notice.textContent = message;
     this.ui.notice.classList.remove('hidden');

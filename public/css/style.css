@@ -130,3 +130,9 @@ input[type="range"] { accent-color: var(--accent); }
 .seek::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
 .seek::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; }
 .seek:disabled { cursor: not-allowed; opacity: .6; }
+
+/* Kicked, denied or session ended: show only the message. */
+.player.revoked .controls { display: none; }
+.player.revoked .stage { min-height: 20rem; }
+body.revoked .side { display: none; }
+body.revoked .layout { grid-template-columns: 1fr; }
