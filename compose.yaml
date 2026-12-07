@@ -1,0 +1,19 @@
+services:
+  watchparty:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BIND_ADDR: 0.0.0.0:3000
+      VIDEO_PATH: /media/film.mp4
+      TRUST_PROXY_HEADERS: "true"
+    ports:
+      # The 127.0.0.1 prefix keeps the app reachable only from this host (tailscale serve).
+      # It is what makes TRUST_PROXY_HEADERS safe. Do not remove it.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - /srv/film/film.mp4:/media/film.mp4:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

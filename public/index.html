@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Watch Party</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/lobby.js"></script>
+</head>
+<body class="center">
+  <main class="card">
+    <h1>Watch Party</h1>
+
+    <section id="view-form" class="hidden">
+      <p>Tell the host who you are and they will let you in.</p>
+      <form id="join-form" autocomplete="on">
+        <label for="name">Your name</label>
+        <input id="name" name="name" type="text" maxlength="30" required autocomplete="nickname">
+        <button id="join-btn" class="btn primary" type="submit">Ask to join</button>
+        <p id="join-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="view-waiting" class="hidden">
+      <div class="pulse" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p>Hi <strong id="waiting-name"></strong>! Waiting for the host to let you in…</p>
+      <p class="muted">Keep this page open. You will be taken to the film automatically.</p>
+      <p id="conn-status" class="muted"></p>
+    </section>
+
+    <section id="view-denied" class="hidden">
+      <p>Sorry, the host didn't let you in this time.</p>
+      <p class="muted">If you think this is a mistake, ask the host on your call.</p>
+    </section>
+
+    <section id="view-kicked" class="hidden">
+      <p>The host has removed you from the party.</p>
+    </section>
+
+    <section id="view-expired" class="hidden">
+      <p>Your request to join has expired.</p>
+      <button class="btn primary retry" type="button">Ask again</button>
+    </section>
+
+    <section id="view-host" class="hidden">
+      <p>You are the host.</p>
+      <a class="btn primary" href="/host.html">Open the host console</a>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+target
+.git
+.env
+*.mp4
+node_modules
+test-results
+playwright-report
