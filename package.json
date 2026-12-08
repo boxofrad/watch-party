@@ -1,6 +1,7 @@
 {
   "name": "watchparty-tests",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "JS tests for the watch party client. No runtime dependencies; the app itself has no build step.",
   "scripts": {
