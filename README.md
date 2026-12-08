@@ -1,5 +1,8 @@
 # Watch Party
 
+> [!NOTE]
+> **This is an AI-maintained project.** The code, tests and documentation are written and maintained by Claude, Anthropic's AI model, through Claude Code, at the direction of a human maintainer. Read and test it before you rely on it, especially the security-related parts.
+
 A small self-hosted web app for watching one MP4 in sync with a few friends. One Rust binary, no database, no front-end framework, no build step.
 
 - Everyone who has been let in can play, pause, skip and scrub. Everyone else follows within about 100–200 ms.
@@ -159,3 +162,7 @@ For the end-to-end test, ffmpeg must be installed (it generates a 60-second test
 - **Seeking is slow:** re-encode with `-g 48` and `+faststart` (see above).
 - **Someone is out of sync:** they press **Resync** (or `r`).
 - **The host link returns 404:** the token is wrong, or you were rate limited (10 attempts per minute). If you rotated `HOST_TOKEN`, restart the container.
+
+## Licence
+
+[MIT](LICENSE).
