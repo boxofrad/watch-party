@@ -113,7 +113,10 @@ input[type="text"]:focus { outline: 2px solid var(--accent); border-color: trans
 .controls .spacer { flex: 1; }
 .controls .time { font-variant-numeric: tabular-nums; color: var(--muted); }
 .controls .who { color: #ffd166; font-size: .85rem; }
-.controls .debug { font-family: ui-monospace, monospace; font-size: .8rem; color: var(--muted); }
+.debug {
+  position: absolute; top: .5rem; left: .5rem; z-index: 2; pointer-events: none;
+  font: .75rem/1.4 ui-monospace, monospace; color: #fff; background: #000a; padding: .2rem .5rem; border-radius: 6px;
+}
 .controls .volume { width: 6rem; }
 
 input[type="range"] { accent-color: var(--accent); }
