@@ -197,6 +197,23 @@ test('two browsers stay in sync through the whole party flow', async (t) => {
   const stats = await guest.evaluate(() => ({ ...window.__wp.stats, ...window.__wp.sync.stats }));
   assert.equal(stats.commandsSent, 0, 'guest sent no commands after reload');
 
+  // Native controls (e.g. the iPhone fullscreen player) act on the <video> directly.
+  // Each must reach the host, and send exactly one command (no echo from the replies).
+  const native = (fn) => guest.evaluate(fn);
+  await native(() => document.querySelector('video').pause());
+  await waitFor(async () => (await videoState(host)).paused, 'host paused by native pause');
+  await native(() => {
+    document.querySelector('video').currentTime = 45;
+  });
+  await waitFor(async () => Math.abs((await videoState(host)).t - 45) < 0.1, 'host followed native seek');
+  await native(() => document.querySelector('video').play());
+  await waitFor(async () => !(await videoState(host)).paused, 'host playing after native play');
+  await new Promise((r) => setTimeout(r, 1500));
+  p = await inSync(0.3);
+  t.diagnostic(`drift after native controls: ${Math.round(p.diff * 1000)} ms`);
+  const afterNative = await guest.evaluate(() => window.__wp.stats.commandsSent);
+  assert.equal(afterNative, 3, 'one command each for native pause, seek and play');
+
   // Host kicks the guest: player is revoked and /video is forbidden at once.
   host.once('dialog', (d) => d.accept());
   await host.click('#participants .deny');

@@ -106,6 +106,16 @@ export class Player {
     this.sync = new SyncEngine(this.video, clock, {
       ...syncOptionsFor(navigator),
       onStatus: (s) => this.ui.blocked.classList.toggle('hidden', s !== 'blocked'),
+      // The browser's own controls (the iPhone fullscreen player) act like ours.
+      onUserAction: (a) => {
+        if (!this.canControl()) {
+          this.toast('Only the host can control playback right now.');
+          this.sync.revertUserAction();
+          return;
+        }
+        if (a.type === 'seek') this.command('seek', { position: a.position });
+        else this.command(a.type);
+      },
     });
     this.stats = { commandsSent: 0 };
     window.__wp = { player: this, sync: this.sync, stats: this.stats };

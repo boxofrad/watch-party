@@ -32,7 +32,7 @@ async function simulate({ seed, minSeekMs, maxSeekMs, options }) {
       if (sign && lastSign && sign !== lastSign) directionChanges++;
       if (sign) lastSign = sign;
     }
-    return { seeks: video.counts.seeks, directionChanges, finalErr: Math.abs(video.currentTime - sync.expected()) };
+    return { seeks: video.counts.seeks, directionChanges, finalErr: Math.abs(video.currentTime - sync.expected()), userActions: sync.stats.userActions };
   } finally {
     mock.timers.reset();
   }
@@ -47,6 +47,7 @@ for (const [name, options] of [['laptop', LAPTOP], ['iPhone', IPHONE]]) {
         assert.ok(r.seeks <= 6, `too many seeks in a minute (${where})`);
         assert.ok(r.directionChanges <= 1, `playhead lurched back and forth (${where})`);
         assert.ok(r.finalErr < 0.1, `did not settle within 100 ms (${where})`);
+        assert.equal(r.userActions, 0, `our own resyncs were mistaken for the viewer's (${where})`);
       }
     });
   }

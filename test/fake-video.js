@@ -62,6 +62,7 @@ export class FakeVideo {
     this.seeking = true;
     this.readyState = 1;
     this._pos = x;
+    this._emit('seeking');
     const id = ++this._seekId;
     setTimeout(() => {
       if (id !== this._seekId) return; // superseded by a newer seek
