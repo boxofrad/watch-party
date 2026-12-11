@@ -16,7 +16,9 @@ A small self-hosted web app for watching one MP4 in sync with a few friends. One
 - **Shared state**: `{version, playing, position, serverTime}`. While playing, the expected position is `position + (serverNow - serverTime) / 1000`. Every command bumps `version`, and the last write wins.
 - **Client** (`public/js/`):
   - `clock.js` estimates the server clock offset from bursts of 8 pings: it takes the median offset of the 3 samples with the lowest RTT, then smooths it.
-  - `sync.js` applies state to the `<video>`. Small drift (40–300 ms) is corrected by playing at 0.97× or 1.03×; larger drift by a hard seek.
+  - `sync.js` applies state to the `<video>`. Small drift (40–300 ms) is corrected by playing at 0.97× or 1.03×.
+  - Larger drift gets a parked resync: pause, jump ahead by more than the slowest recent seek, wait until the video is ready, then start exactly when the shared timeline arrives. Slow or unpredictable seeks (phones, mobile data) don't cause a jump-and-miss loop. Resyncs that don't stick back off exponentially.
+  - iPhones and iPads get no speed nudges, because Safari stutters when the playback rate changes. They also resync only past 400 ms of drift.
   - `player.js` holds the custom controls. Only clicks on these controls (and media keys) send commands. Programmatic play, pause and seek are echo-suppressed, so changes made by the sync engine never turn into commands.
 
 ## Running locally (development)
@@ -89,7 +91,7 @@ Security setup in the container and compose file:
 2. **Guests** must be able to reach the machine on your tailnet. Either invite them to the tailnet, or share just this machine with them (Tailscale node sharing). Each guest installs the Tailscale app. Then send them the plain `https://<machine>.<tailnet>.ts.net/` address, never the host link.
 3. Guests enter a name and click **Ask to join**. In the host console you get a chime, the tab title changes, and you click **Approve** or **Deny**.
 4. Everyone clicks **Join the party**. Browsers only allow sound after a click.
-5. Anyone can press play. **Resync** fixes things if someone gets out of step. Press `d` in the player to see live drift and RTT.
+5. Anyone can press play. **Resync** fixes things if someone gets out of step. Press `d` in the player, or open `/watch.html?debug` on a phone, to see live drift, RTT and resync counts.
 
 Keyboard shortcuts: `space`/`k` play/pause, `←`/`j` and `→`/`l` skip 10 s, `f` fullscreen, `m` mute, `r` resync.
 
@@ -149,7 +151,7 @@ For the end-to-end test, ffmpeg must be installed (it generates a 60-second test
 
 ### Manual rehearsal checklist
 
-- Use two real networks, one of them a phone on mobile data. Play for 3 or more minutes, then press `d` on each device and compare drift.
+- Use two real networks, one of them a phone on mobile data. Play for 3 or more minutes, then compare drift on each device (press `d`, or open `/watch.html?debug` on a phone). The resync count should stay low.
 - Throttle one browser to "Fast 3G" in Chrome DevTools. Stalls should show a spinner and then catch up.
 - Put a tab in the background for 30 seconds and return. It should snap back into sync.
 - Check that seeking works through the `ts.net` URL.

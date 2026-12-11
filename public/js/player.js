@@ -1,7 +1,7 @@
 // Player UI: custom controls, toasts, spinner, keyboard and fullscreen.
 // Only explicit user actions on these controls send commands to the server.
 
-import { SyncEngine, expectedPosition } from './sync.js';
+import { SyncEngine, expectedPosition, syncOptionsFor } from './sync.js';
 
 export function formatTime(s) {
   if (!Number.isFinite(s) || s < 0) s = 0;
@@ -25,6 +25,7 @@ const TEMPLATE = `
       <button type="button" class="btn big unblock">Click to enable playback</button>
     </div>
     <div class="notice hidden"></div>
+    <div class="debug hidden" aria-hidden="true"></div>
   </div>
   <div class="controls">
     <input type="range" class="seek ctl" min="0" max="0" step="0.1" value="0" aria-label="Seek">
@@ -35,7 +36,6 @@ const TEMPLATE = `
       <span class="time">0:00 / 0:00</span>
       <span class="who"></span>
       <span class="spacer"></span>
-      <span class="debug hidden"></span>
       <button type="button" class="btn icon mute" title="Mute (m)" aria-label="Mute">🔊</button>
       <input type="range" class="volume" min="0" max="1" step="0.05" value="1" aria-label="Volume">
       <button type="button" class="btn resync" title="Resync (r)">Resync</button>
@@ -104,6 +104,7 @@ export class Player {
       debug: q('.debug'),
     };
     this.sync = new SyncEngine(this.video, clock, {
+      ...syncOptionsFor(navigator),
       onStatus: (s) => this.ui.blocked.classList.toggle('hidden', s !== 'blocked'),
     });
     this.stats = { commandsSent: 0 };
@@ -335,6 +336,8 @@ export class Player {
       set('seekforward', () => this.skip(10));
     }
 
+    // `?debug` in the address shows the readout without a keyboard (e.g. on a phone).
+    if (new URLSearchParams(location.search).has('debug')) this.ui.debug.classList.remove('hidden');
     setInterval(() => this._renderDebug(), 500);
   }
 
@@ -415,8 +418,18 @@ export class Player {
 
   _renderDebug() {
     if (this.ui.debug.classList.contains('hidden')) return;
-    const err = Math.round(this.sync.error() * 1000);
+    const sync = this.sync;
+    const err = Math.round(sync.error() * 1000);
     const rtt = this.clock.lastRtt == null ? '?' : Math.round(this.clock.lastRtt);
-    this.ui.debug.textContent = `drift ${err} ms · rtt ${rtt} ms · rate ${this.video.playbackRate}`;
+    const lastSeek = sync.recentSeekS.length ? `${sync.recentSeekS.at(-1).toFixed(2)}s` : '–';
+    this.ui.debug.textContent = [
+      `drift ${err} ms`,
+      `rtt ${rtt} ms`,
+      `rate ${this.video.playbackRate}`,
+      `resyncs ${sync.stats.hardSyncs}`,
+      `last seek ${lastSeek}`,
+      sync.rateCorrection ? 'nudges on' : 'nudges off',
+    ].join(' · ');
   }
+
 }
