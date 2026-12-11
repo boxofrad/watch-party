@@ -19,7 +19,8 @@ A small self-hosted web app for watching one MP4 in sync with a few friends. One
   - `sync.js` applies state to the `<video>`. Small drift (40–300 ms) is corrected by playing at 0.97× or 1.03×.
   - Larger drift gets a parked resync: pause, jump ahead by more than the slowest recent seek, wait until the video is ready, then start exactly when the shared timeline arrives. Slow or unpredictable seeks (phones, mobile data) don't cause a jump-and-miss loop. Resyncs that don't stick back off exponentially.
   - iPhones and iPads get no speed nudges, because Safari stutters when the playback rate changes. They also resync only past 400 ms of drift.
-  - `player.js` holds the custom controls. Only clicks on these controls (and media keys) send commands. Programmatic play, pause and seek are echo-suppressed, so changes made by the sync engine never turn into commands.
+  - `player.js` holds the custom controls. Clicks on these controls, media keys, and the browser's own video controls (for example the iPhone fullscreen player) all send commands. Programmatic play, pause and seek are echo-suppressed, so changes made by the sync engine never turn into commands.
+  - Native controls are picked up from the video's own `play`, `pause` and `seeked` events. A pause waits 300 ms before it is sent, and pauses caused by locking the phone, hiding the page or leaving iPhone fullscreen are ignored, so the party keeps playing. Scrubbing is debounced and sends one seek to where the viewer let go. Seeks under half a second are ignored. If the viewer isn't allowed to control playback (host-only mode), the video snaps back to the shared timeline.
 
 ## Running locally (development)
 

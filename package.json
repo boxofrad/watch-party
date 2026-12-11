@@ -5,7 +5,7 @@
   "type": "module",
   "description": "JS tests for the watch party client. No runtime dependencies; the app itself has no build step.",
   "scripts": {
-    "test": "node --test test/clock.test.js test/sync.test.js test/sync-sim.test.js",
+    "test": "node --test test/clock.test.js test/sync.test.js test/sync-sim.test.js test/native-controls.test.js",
     "e2e": "node --test --test-concurrency=1 test/e2e.spec.js"
   }
 }

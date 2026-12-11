@@ -13,6 +13,14 @@ export const MAX_HARD_SYNC_COOLDOWN_MS = 20000;
 export const DEFAULT_LEAD_S = 0.5;
 export const MIN_LEAD_S = 0.25;
 export const MAX_LEAD_S = 6;
+/** After a viewer's own play/pause/seek, leave the video alone this long for the server to answer. */
+export const USER_ACTION_GRACE_MS = 2000;
+/** Native scrubbing fires many seeks; send the position once it has settled this long. */
+export const SEEK_SETTLE_MS = 250;
+/** A pause is held back this long, so pauses caused by locking the phone can be told apart. */
+export const PAUSE_SETTLE_MS = 300;
+/** Seeks smaller than this (from where the video should be) are not treated as a viewer's skip. */
+export const MIN_USER_SEEK_S = 0.5;
 /** A hard resync that starts later than this gets one immediate retry. */
 export const RETRY_LATE_S = 0.1;
 
@@ -85,6 +93,8 @@ export class SyncEngine {
    * @param {{serverNow: () => number}} clock
    * @param {object} [o]
    * @param {(status: string) => void} [o.onStatus] 'blocked' when autoplay is refused, 'ok' after
+   * @param {(action: {type: 'play'|'pause'|'seek', position?: number}) => void} [o.onUserAction]
+   *   the viewer played, paused or seeked with the browser's own controls (e.g. iPhone fullscreen)
    * @param {boolean} [o.rateCorrection]  nudge playbackRate for small drift (default true)
    * @param {number} [o.hardSeekS]        drift that triggers a hard resync (default 0.3 s)
    * @param {() => number} [o.now]        monotonic local time in ms (default performance.now)
@@ -93,6 +103,7 @@ export class SyncEngine {
     this.video = video;
     this.clock = clock;
     this.onStatus = o.onStatus || (() => {});
+    this.onUserAction = o.onUserAction || (() => {});
     this.rateCorrection = o.rateCorrection ?? true;
     this.hardSeekS = o.hardSeekS ?? HARD_SEEK_S;
     this.now = o.now || (() => performance.now());
@@ -106,28 +117,136 @@ export class SyncEngine {
     this.startLatencyS = 0; // learned delay between play() and frames moving
     this._busy = false; // a seek (or a parked hard resync) is in progress
     this._plan = 0; // bumped to cancel an in-flight seek or hard resync
-    this._remote = { play: 0, pause: 0, seeked: 0 };
+    // Echo suppression: changes we make ourselves must never be mistaken for the viewer's.
+    // play/pause events follow their calls almost at once, so a short-lived count is enough.
+    // Seeks can take seconds on a phone, so our own seeks are counted until `seeked` arrives.
+    this._remote = { play: 0, pause: 0 };
+    this._ownSeeks = 0;
+    this._ownSeekTarget = 0;
+    this._userUntil = 0; // until then, leave the video alone: a viewer action awaits the server
+    this._ignorePauseUntil = 0; // pauses before this are the browser's, not the viewer's
+    this._pendingPause = null;
+    this._pendingSeek = null;
+    this._userSeekFrom = null; // where the room was when the viewer started a seek
     this._timer = null;
-    this.stats = { applies: 0, seeks: 0, hardSyncs: 0, rateChanges: 0, suppressed: 0, unsuppressed: 0 };
-    for (const ev of ['play', 'pause', 'seeked']) {
-      video.addEventListener(ev, () => {
-        if (this._remote[ev] > 0) {
-          this._remote[ev]--;
-          this.stats.suppressed++;
-        } else {
-          this.stats.unsuppressed++;
-        }
+    this.stats = {
+      applies: 0,
+      seeks: 0,
+      hardSyncs: 0,
+      rateChanges: 0,
+      suppressed: 0,
+      unsuppressed: 0,
+      userActions: 0,
+    };
+    video.addEventListener('play', () => this._onMediaEvent('play'));
+    video.addEventListener('pause', () => this._onMediaEvent('pause'));
+    video.addEventListener('seeked', () => this._onMediaEvent('seeked'));
+    // A seek we did not start: note where the room was when the viewer began scrubbing.
+    video.addEventListener('seeking', () => {
+      if (this._ownSeeks > 0 || !this.enabled || !this.state) return;
+      if (this._userSeekFrom === null) this._userSeekFrom = this.expected();
+      this._userUntil = this.now() + USER_ACTION_GRACE_MS;
+    });
+    // iOS pauses the video when leaving its fullscreen player, and when the phone locks or
+    // Safari goes to the background. Neither is the viewer pausing the party.
+    const browserPause = () => {
+      this._ignorePauseUntil = this.now() + 1000;
+    };
+    video.addEventListener('webkitendfullscreen', browserPause);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') browserPause();
       });
+      if (typeof window !== 'undefined') window.addEventListener('pagehide', browserPause);
     }
     video.addEventListener('loadedmetadata', () => this.apply(true));
   }
 
-  /** True while a programmatic change is still waiting for its event. */
-  get applyingRemote() {
-    return this._remote.play + this._remote.pause + this._remote.seeked > 0;
+  _hidden() {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
   }
 
-  /** Marks the next `event` as caused by us, so it never turns into a command. */
+  /**
+   * A play, pause or seeked event. Ours are swallowed; anything else came from the browser's
+   * own controls (e.g. the iPhone fullscreen player) and is passed on as the viewer's action.
+   */
+  _onMediaEvent(ev) {
+    if (ev === 'seeked' && this._ownSeeks > 0) {
+      this._ownSeeks--;
+      // If the viewer seeked while ours was loading, the browser fires one `seeked` for
+      // both, and the video ends up where the viewer put it rather than at our target.
+      const viewerWon = this._ownSeeks === 0 && Math.abs(this.video.currentTime - this._ownSeekTarget) > 0.25;
+      if (!viewerWon) {
+        this.stats.suppressed++;
+        return;
+      }
+    } else if (ev !== 'seeked' && this._remote[ev] > 0) {
+      this._remote[ev]--;
+      this.stats.suppressed++;
+      return;
+    }
+    this.stats.unsuppressed++;
+    const v = this.video;
+    const s = this.state;
+    if (!this.enabled || !s) return;
+    if (ev === 'play') {
+      clearTimeout(this._pendingPause);
+      this._pendingPause = null;
+      if (!s.playing) this._userAction({ type: 'play' });
+    } else if (ev === 'pause') {
+      if (v.ended || !s.playing) return;
+      // Hold the video still while we wait to see whether this was the browser's doing.
+      this._userUntil = this.now() + USER_ACTION_GRACE_MS;
+      clearTimeout(this._pendingPause);
+      this._pendingPause = setTimeout(() => {
+        this._pendingPause = null;
+        if (!v.paused || this._hidden() || this.now() < this._ignorePauseUntil) {
+          this._userUntil = 0;
+          this.apply(true);
+          return;
+        }
+        this._userAction({ type: 'pause' });
+      }, PAUSE_SETTLE_MS);
+    } else {
+      // Scrubbing fires a seek for every step; send only where it settles.
+      this._userUntil = this.now() + USER_ACTION_GRACE_MS;
+      clearTimeout(this._pendingSeek);
+      this._pendingSeek = setTimeout(() => {
+        this._pendingSeek = null;
+        const from = this._userSeekFrom ?? this.expected();
+        this._userSeekFrom = null;
+        if (v.seeking) return; // still scrubbing; the next `seeked` settles it
+        if (Math.abs(v.currentTime - from) < MIN_USER_SEEK_S) {
+          this._userUntil = 0;
+          return;
+        }
+        this._userAction({ type: 'seek', position: v.currentTime });
+      }, SEEK_SETTLE_MS);
+    }
+  }
+
+  _userAction(action) {
+    this._userUntil = this.now() + USER_ACTION_GRACE_MS;
+    this.stats.userActions++;
+    this.onUserAction(action);
+  }
+
+  /** The viewer's action was refused (e.g. host-only mode): go back to the room's state. */
+  revertUserAction() {
+    clearTimeout(this._pendingPause);
+    clearTimeout(this._pendingSeek);
+    this._pendingPause = this._pendingSeek = null;
+    this._userSeekFrom = null;
+    this._userUntil = 0;
+    this.apply(true);
+  }
+
+  /** True while a programmatic change is still waiting for its event. */
+  get applyingRemote() {
+    return this._remote.play + this._remote.pause + this._ownSeeks > 0;
+  }
+
+  /** Marks the next `play` or `pause` event as caused by us, so it never turns into a command. */
   expectEvent(event) {
     this._remote[event]++;
     setTimeout(() => {
@@ -154,6 +273,9 @@ export class SyncEngine {
     if (!isNewer(this.state, state)) return false;
     this.state = state;
     this._cancel();
+    // The server has spoken; a viewer action we already sent is now reflected (or overruled).
+    // One still settling (a pause or scrub in the last few hundred ms) keeps the video still.
+    if (!this._pendingPause && !this._pendingSeek) this._userUntil = 0;
     this.apply(true);
     return true;
   }
@@ -171,7 +293,9 @@ export class SyncEngine {
   /** Seeks, then calls `onReady` once the browser can play from there (or gives up waiting). */
   _seek(to, plan, onReady) {
     const v = this.video;
-    this.expectEvent('seeked');
+    // A seek that interrupts one still in flight gets a single `seeked` between them.
+    if (!v.seeking) this._ownSeeks++;
+    this._ownSeekTarget = to;
     this.stats.seeks++;
     let finished = false;
     const finish = () => {
@@ -188,7 +312,10 @@ export class SyncEngine {
     };
     v.addEventListener('seeked', onSeeked);
     // Safety net in case `seeked`/`canplay` never fire (slow mobile networks can take a while).
-    setTimeout(finish, 10000);
+    setTimeout(() => {
+      if (!finished && !v.seeking && this._ownSeeks > 0) this._ownSeeks--;
+      finish();
+    }, 10000);
     v.currentTime = to;
   }
 
@@ -199,7 +326,11 @@ export class SyncEngine {
     const p = v.play();
     if (p && p.catch) {
       p.then(() => this.onStatus('ok')).catch((err) => {
-        if (err && err.name === 'NotAllowedError') this.onStatus('blocked');
+        if (err && err.name === 'NotAllowedError') {
+          // Some browsers fire play then pause when autoplay is refused; that pause is not the viewer's.
+          this._ignorePauseUntil = this.now() + 1000;
+          this.onStatus('blocked');
+        }
       });
     }
   }
@@ -266,6 +397,10 @@ export class SyncEngine {
     const v = this.video;
     if (!this.enabled || !this.state || this._busy) return;
     if (v.readyState < 1) return; // no metadata yet; loadedmetadata calls us again
+    // The viewer just used the browser's own controls; don't undo that before the server answers.
+    if (this.now() < this._userUntil) return;
+    // A seek we did not start (the viewer scrubbing) is still loading; let it finish.
+    if (v.seeking) return;
     this.stats.applies++;
     const s = this.state;
     const exp = this.expected();
